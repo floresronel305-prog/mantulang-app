@@ -1,0 +1,54 @@
+/* admin.css: loaded last. Glass tokens, admin UI, motion polish. */
+:root{--gb:blur(16px) saturate(180%);--gb2:blur(24px) saturate(180%);--vio:#8b5cf6}
+[data-theme=dark]{--bg:#070d1f;--glass:rgba(20,30,64,.5);--glass2:rgba(24,36,76,.38);--glass3:rgba(16,26,56,.8);--gbd:rgba(160,180,255,.16);--ac:#5b8cff;--ac2:#a78bfa}
+[data-theme=dark] .glass-bg i:nth-child(2){--o:var(--vio)}
+html body .card,html body .stat,html body .info,html body .adv,html body .auth-box{border-radius:18px}
+
+/* buttons: hover 1.03, press 0.97 */
+.btn,.quick button,.svclist button{transition:transform .2s var(--e),box-shadow .25s,background .25s}
+@media(hover:hover){html body .btn:hover{transform:scale(1.03)}}
+html body .btn:active{transform:scale(.97)}
+
+/* sidebar slide */
+.app,.side{transition:grid-template-columns .35s var(--e),width .35s var(--e)}
+.sbt{display:none;font-size:1rem}
+html[data-view=desktop] .sbt{display:grid;place-items:center;margin-left:auto;width:28px;height:28px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+.app.mini{grid-template-columns:76px 1fr}
+.app.mini .side{padding-inline:10px}
+.app.mini #nav button span,.app.mini .who{display:none}
+.app.mini .brand{font-size:0;gap:8px;flex-direction:column;align-items:center}
+html[data-view=phone] .app.mini{grid-template-columns:1fr}
+
+/* desktop top bar */
+.tb{display:none}
+html[data-view=desktop] .tb{display:flex;position:fixed;top:14px;right:clamp(16px,3vw,36px);z-index:6;gap:6px;padding:6px;border-radius:99px;background:var(--glass);-webkit-backdrop-filter:var(--gb);backdrop-filter:var(--gb);border:1px solid var(--gbd);box-shadow:var(--gsh)}
+.tb button{border:0;background:transparent;color:var(--ink);border-radius:99px;padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:8px;font:inherit;transition:background .2s,transform .2s}
+.tb button:hover{background:var(--glass3)}
+.tb kbd{font:inherit;font-size:.7rem;color:var(--mut)}
+.tb .av3{width:34px;height:34px;padding:0;justify-content:center;background:linear-gradient(135deg,var(--green2),var(--vio));color:#fff;font-weight:700}
+html[data-view=desktop] .view{padding-top:72px}
+
+/* charts */
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:6px}
+.cc h3{margin:0 0 10px;font-size:1rem}
+.cv{position:relative;height:250px}
+@media(min-width:900px){.cc.wide{grid-column:1/-1}.cv{height:280px}}
+html body .cc:hover,html body .ut:hover{transform:none}
+
+/* user table */
+.ut .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.ut .tools input{flex:1 1 220px;margin:0}.ut .tools select{flex:0 0 auto;margin:0}
+.tw{overflow-x:auto;margin:0 -4px}
+.ut table{width:100%;border-collapse:collapse;min-width:680px;font-size:.88rem}
+.ut th{text-align:left;font-weight:600;color:var(--mut);padding:10px 8px;cursor:pointer;user-select:none;white-space:nowrap;border-bottom:1px solid var(--gbd)}
+.ut th[aria-sort=ascending] i::after{content:" ↑"}.ut th[aria-sort=descending] i::after{content:" ↓"}
+.ut td{padding:10px 8px;border-bottom:1px solid var(--gbd);vertical-align:middle}
+.ut td small{display:block;color:var(--mut)}
+.ut tbody tr:hover td{background:color-mix(in srgb,var(--ac) 7%,transparent)}
+.ut .act{white-space:nowrap}.ut .act .btn{margin-right:6px}
+
+/* heading text: calm word-by-word rise, replaces the glyph scramble */
+.tx{display:inline-block;opacity:0;transform:translateY(.45em);filter:blur(6px);animation:txin .7s var(--e) both;animation-delay:calc(var(--i)*60ms)}
+@keyframes txin{to{opacity:1;transform:none;filter:none}}
+#splash .sp-name span{text-shadow:none;animation-duration:.6s}
+@media(prefers-reduced-motion:reduce){.tx{animation:none;opacity:1;transform:none;filter:none}.app,.side{transition:none}}

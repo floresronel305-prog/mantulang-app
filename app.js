@@ -5,6 +5,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { initCCTV } from "./cctv.js";
+import { initAdmin } from "./admin.js";
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = (() => { try { return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); } catch (_) { return getFirestore(app); } })(), store = getStorage(app);
 const $ = s => document.querySelector(s);
@@ -53,7 +54,7 @@ $('#authForm').onsubmit = async e => {
     } else await signInWithEmailAndPassword(auth, f.email, f.password);
   } catch (err) { registering = false; toast(err.code?.replace('auth/', '').replace(/-/g, ' ') || 'Something went wrong'); }
 };
-$('#logout').onclick = () => { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; deleteDoc(doc(db, 'locations', me.uid)); } signOut(auth); };
+$('#logout').onclick = async () => { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; try { await deleteDoc(doc(db, 'locations', me.uid)); } catch (_) { } } signOut(auth); };
 /* ---- switch account + clickable dashboard ---- */
 const AK = 'mt_accts', getA = () => { try { return JSON.parse(localStorage[AK] || '[]'); } catch (_) { return []; } }, setA = a => { try { localStorage[AK] = JSON.stringify(a.slice(0, 5)); } catch (_) { } };
 const shown = e => String(e).replace('@mantulang.ph', '');
@@ -206,12 +207,11 @@ async function boot(u) {
     : [['home','Home'],['announcements','Announcements'],['requests','Certificates'],['sos','Emergency'],['chat','Chats'],['notes','Notifications'],['more','All services']];
   $('#nav').innerHTML = nav.map(n => `<button data-v="${n[0]}"><em>${IC[n[0]] || '•'}</em><span>${n[1]}</span></button>`).join('');
   $('#nav').onclick = e => { const b = e.target.closest('button'); b && go(b.dataset.v); };
-  watchNotes(); go(nav[0][0]);
-  onSnapshot(doc(db, 'users', u.uid), x => { if (x.exists() && x.data().role !== me.role && Date.now() - (+sessionStorage.rl || 0) > 8000) { sessionStorage.rl = Date.now(); location.reload(); } });
+  watchNotes(); go(nav[0][0]); admin.chrome();
 }
 
 /* ---------- Views ---------- */
-const IC = {cctv:'📹',about:'ℹ️',more:'🧩',programs:'🎯',jobs:'💼',ordinances:'⚖️',budget:'💰',evac:'🏫',health:'💉',garbage:'🗑️',relief:'📦',reports:'🛠️',idapps:'🪪',appointments:'🗓️',suggestions:'💡',registry:'♿',volunteers:'🙋',myid:'🆔',broadcast:'📣',backup:'💾',gobag:'🎒',settings:'⚙️',home:'🏠',dash:'📊',announcements:'📢',events:'📅',lostfound:'🔎',requests:'📄',complaints:'📝',alerts:'🚨',sos:'🆘',map:'🗺️',chat:'💬',residents:'👥',households:'🏘️',polls:'🗳️',notes:'🔔',officials:'🏛️',hotlines:'☎️',profile:'👤'};
+const IC = {users:'🧑‍💼',cctv:'📹',about:'ℹ️',more:'🧩',programs:'🎯',jobs:'💼',ordinances:'⚖️',budget:'💰',evac:'🏫',health:'💉',garbage:'🗑️',relief:'📦',reports:'🛠️',idapps:'🪪',appointments:'🗓️',suggestions:'💡',registry:'♿',volunteers:'🙋',myid:'🆔',broadcast:'📣',backup:'💾',gobag:'🎒',settings:'⚙️',home:'🏠',dash:'📊',announcements:'📢',events:'📅',lostfound:'🔎',requests:'📄',complaints:'📝',alerts:'🚨',sos:'🆘',map:'🗺️',chat:'💬',residents:'👥',households:'🏘️',polls:'🗳️',notes:'🔔',officials:'🏛️',hotlines:'☎️',profile:'👤'};
 const FORMS = {
   lostfound: { title:'Lost & found', post:'any', fields:'<select name="kind"><option>Lost</option><option>Found</option></select><input name="title" placeholder="Item (e.g. black wallet)" required><textarea name="body" placeholder="Where and when, and how to contact you" required></textarea>', btn:'Post item', head:r=>r.kind + ': ' + r.title, text:r=>r.body },
   households: { title:'Household records', post:'resident', private:true, fields:'<input name="title" placeholder="Household head" required><input name="members" type="number" min="1" placeholder="Number of members" required><textarea name="body" placeholder="Member names and ages, notes (PWD, senior, 4Ps)"></textarea>', btn:'Save household', head:r=>r.title, text:r=>r.members + ' members. ' + (r.body || ''), cols:[['Date',r=>fmt(r.createdAt)],['Head',r=>r.title],['Purok',r=>r.purok],['Members',r=>r.members],['Notes',r=>r.body]] },
@@ -239,9 +239,10 @@ Object.assign(FORMS, {
   registry: { title:'Senior / PWD registry', post:'resident', private:true, cols:[['Name',r=>r.name],['Purok',r=>r.purok],['Type',r=>r.title],['Notes',r=>r.body]], fields:'<select name="title"><option>Senior citizen</option><option>PWD</option><option>Solo parent</option><option>4Ps</option></select>'+T('Name of person and details',''), btn:'Register', head:r=>r.title, text:r=>r.body || '' },
   volunteers: { title:'Volunteer sign-up', post:'resident', private:true, fields:I('title','What can you help with?')+T('Skills and availability',''), btn:'Sign up', head:r=>r.title, text:r=>r.body || '' }
 });
-const MORE = [['events'],['lostfound'],['complaints'],['programs'],['jobs'],['ordinances'],['budget'],['evac'],['health'],['garbage'],['relief'],['reports'],['idapps'],['appointments'],['suggestions'],['registry'],['volunteers'],['polls'],['households'],['map'],['cctv'],['officials'],['hotlines'],['myid'],['gobag'],['residents'],['broadcast'],['backup'],['settings'],['about'],['profile']], OFFONLY = ['residents','broadcast','backup'];
-const NAME = { about:'About this app', myid:'Digital ID', gobag:'Go-bag', settings:'Settings', broadcast:'Broadcast', backup:'Backup', residents:'Residents', map:'Live map', officials:'Directory', hotlines:'Hotlines', profile:'My profile', polls:'Polls', cctv:'CCTV' };
+const MORE = [['events'],['lostfound'],['complaints'],['programs'],['jobs'],['ordinances'],['budget'],['evac'],['health'],['garbage'],['relief'],['reports'],['idapps'],['appointments'],['suggestions'],['registry'],['volunteers'],['polls'],['households'],['map'],['cctv'],['officials'],['hotlines'],['myid'],['gobag'],['residents'],['users'],['broadcast'],['backup'],['settings'],['about'],['profile']], OFFONLY = ['residents','users','broadcast','backup'];
+const NAME = { users:'User management', about:'About this app', myid:'Digital ID', gobag:'Go-bag', settings:'Settings', broadcast:'Broadcast', backup:'Backup', residents:'Residents', map:'Live map', officials:'Directory', hotlines:'Hotlines', profile:'My profile', polls:'Polls', cctv:'CCTV' };
 const cctv = initCCTV({ db, F: { collection, addDoc, doc, updateDoc, deleteDoc, query, where, orderBy, limit, onSnapshot, getDocs, serverTimestamp }, $, esc, fmt, toast, ask, go, me: () => me, setCleanup: f => { unsub = f; } });
+const admin = initAdmin({ db, F: { collection, onSnapshot, doc, updateDoc, deleteDoc }, $, esc, fmt, toast, ask, askText, go, me: () => me, setCleanup: f => { unsub = f; } });
 const DESC = {
   announcements:['Official notices from the barangay: schedules, advisories and programs.','Check this page regularly. Officials publish; residents read.','Publish notices to all residents. Keep titles short and put the date or venue in the message.'],
   requests:['Request barangay certificates: Clearance, Indigency, Residency and Business Permit.','Your account must be verified first. Choose the certificate, state the purpose and send. You are notified when it is Approved. Bring a valid ID when claiming. Fees and processing time follow barangay policy.','Review each request and set its status (Pending, Approved, Rejected, Released). Residents are notified automatically. Print the certificate once approved.'],
@@ -356,7 +357,7 @@ function live(col, mine, render) {
 function go(v) {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'more' && !document.querySelector('#nav [data-v="' + v + '"]'))));
   const el = $('#view'); unsub && unsub(); el.innerHTML = ''; animUntil = performance.now() + 900; el.classList.remove('vin'); void el.offsetWidth; el.classList.add('vin'); scrollTo({ top: 0, behavior: 'smooth' });
-  ({ about, more, myid, broadcast, backup, gobag, settings, home, hotlines, dash, sos, alerts, residents, profile, polls, notes, map: livemap, cctv: cctv.view, chat }[v] || (() => page(v, el)))(el);
+  ({ about, more, myid, broadcast, backup, gobag, settings, home, hotlines, dash: admin.dash, users: admin.users, sos, alerts, residents, profile, polls, notes, map: livemap, cctv: cctv.view, chat }[v] || (() => page(v, el)))(el);
   document.querySelectorAll('#nav button').forEach(b => b.classList.contains('on') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const L0 = el.querySelector('#list'); if (L0 && !L0.innerHTML) L0.innerHTML = '<div class="skl"></div>'.repeat(3);
   if (v !== 'more' && v !== 'home' && v !== 'about') { const h = el.querySelector('h2'); h && h.insertAdjacentHTML('afterend', infoOf(v)); }
@@ -401,7 +402,7 @@ function page(col, el) {
   $('#q').oninput = draw; if ($('#rep')) { $('#rep').onclick = () => printReport(F, all); $('#csv').onclick = () => csv(F, all); }
   live(col, (F.st || F.private) && !off, rows => { all = rows; draw(); });
   $('#list').onclick = async e => {
-    const b = e.target;
+    const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.s) { await updateDoc(doc(db, col, b.dataset.id), { status: b.dataset.s }); const r = all.find(x => x.id === b.dataset.id); await addDoc(collection(db, 'notifications'), { to: r.uid, text: 'Your ' + r.title + ' is now ' + b.dataset.s, read: false, createdAt: serverTimestamp() }); toast('Marked ' + b.dataset.s); }
     if (b.dataset.edit) { const r = all.find(x => x.id === b.dataset.edit), v = await askText('Edit entry', [['Title', r.title], ['Details', r.body ?? '']]); if (!v) return; await updateDoc(doc(db, col, r.id), { title: v[0].trim() || r.title, ...(r.body !== undefined || v[1] ? { body: v[1] } : {}) }); toast('Updated'); }
     if (b.dataset.p) printCert(all.find(r => r.id === b.dataset.p));
@@ -453,7 +454,7 @@ function residents(el) {
   $('#q').oninput = draw;
   live('users', false, r => { all = r; draw(); });
   $('#list').onclick = async e => {
-    const b = e.target; if (b.dataset.up) { if (await ask('Make this person a barangay official? They get full admin access.')) { await updateDoc(doc(db, 'users', b.dataset.up), { role: 'official' }); toast('Promoted to official'); } return; } if (!b.dataset.id) return;
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.up) { if (await ask('Make this person a barangay official? They get full admin access.')) { await updateDoc(doc(db, 'users', b.dataset.up), { role: 'official' }); toast('Promoted to official'); } return; } if (!b.dataset.id) return;
     const v = b.dataset.ok === '1';
     await updateDoc(doc(db, 'users', b.dataset.id), { verified: v });
     if (v) await addDoc(collection(db, 'notifications'), { to: b.dataset.id, text: 'Your account is verified. You can now request certificates.', read: false, createdAt: serverTimestamp() });
@@ -490,14 +491,14 @@ function polls(el) {
   };
   live('polls', false, r => { ps = r; draw(); });
   $('#list').onclick = async e => {
-    const b = e.target;
+    const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.c) { await setDoc(doc(db, 'votes', b.dataset.p + '_' + me.uid), { pollId: b.dataset.p, uid: me.uid, choice: +b.dataset.c }); toast('Vote recorded'); draw(); }
     if (b.dataset.del && await ask('Delete this poll?')) await deleteDoc(doc(db, 'polls', b.dataset.del));
   };
 }
 
 function watchNotes() {
-  uUnsub && uUnsub(); uUnsub = onSnapshot(doc(db, 'users', me.uid), s => { if (s.exists()) { Object.assign(me, s.data()); setRole(); } });
+  uUnsub && uUnsub(); uUnsub = onSnapshot(doc(db, 'users', me.uid), s => { if (s.exists()) { const r0 = me.role; Object.assign(me, s.data()); setRole(); if (me.role !== r0 && Date.now() - (+sessionStorage.rl || 0) > 8000) { sessionStorage.rl = Date.now(); location.reload(); } } });
   nUnsub && nUnsub();
   if (me.role === 'official') {
     let f = true;
@@ -635,7 +636,7 @@ var animUntil = 0;
     const live = performance.now() < animUntil;
     [n, ...n.querySelectorAll(SEL)].filter(x => x.matches(SEL) && !x.classList.contains('rv')).forEach((x, i) => {
       if (!live && !(x.classList.contains('msg') && !x.nextElementSibling)) return;
-      x.style.setProperty('--d', Math.min(i, 10) * 60 + 'ms'); x.classList.add('rv'); io.observe(x);
+      x.style.setProperty('--d', Math.min(i, 10) * 80 + 'ms'); x.classList.add('rv'); io.observe(x);
     });
     (n.matches('.bar') ? [n] : [...n.querySelectorAll('.bar')]).forEach(b => { const i = b.firstElementChild, w = i && i.style.width; if (i) { i.style.width = '0'; requestAnimationFrame(() => requestAnimationFrame(() => i.style.width = w)); } });
   }))).observe($('#view'), { childList: true, subtree: true });
@@ -698,8 +699,9 @@ function themeSwap(fn, ev) {
   document.startViewTransition(fn).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.16,1,.3,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
 }
 function fxText(h) {
-  if (!h || RM) return; const s = h.textContent, G = '01<>/[]#$%&*+=', t0 = performance.now();
-  (function f(t) { const p = Math.min(1, (t - t0) / 700); h.textContent = [...s].map((c, i) => c === ' ' || i < p * s.length ? c : G[Math.random() * G.length | 0]).join(''); p < 1 ? requestAnimationFrame(f) : h.textContent = s; })(t0);
+  if (!h || RM || h.dataset.fx) return; const s = h.textContent.trim(); if (!s) return;
+  h.dataset.fx = 1; h.setAttribute('aria-label', s);
+  h.innerHTML = s.split(' ').map((w, i) => `<span class="tx" aria-hidden="true" style="--i:${i}">${esc(w)}</span>`).join(' ');
 }
 function askText(title, fields) {
   return new Promise(res => {
