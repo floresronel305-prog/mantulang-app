@@ -34,25 +34,35 @@ async function uidOf(token) {
     if (!r.ok) return null; const j = await r.json(); return j.users && j.users[0] ? j.users[0].localId : null;
   } catch (_) { return null; }
 }
+const ipHits = new Map(), IP_LIMIT = +process.env.IP_RATE_LIMIT || 60;
+const ipLimited = ip => { const n = Date.now(), a = (ipHits.get(ip) || []).filter(t => n - t < 6e5); a.push(n); ipHits.set(ip, a); return a.length > IP_LIMIT; };
+setInterval(() => { const n = Date.now(); for (const [k, a] of ipHits) if (!a.some(t => n - t < 6e5)) ipHits.delete(k); }, 6e5).unref();
+const ipOf = req => ((req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'x');
 const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 http.createServer(async (req, res) => {
   const o = req.headers.origin || '';
-  res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Origin', ORIGIN && o === ORIGIN ? o : 'null');
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains'); res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader('Vary', 'Origin'); if (ORIGIN && o === ORIGIN) res.setHeader('Access-Control-Allow-Origin', o);
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization'); res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true });
   if (req.method === 'GET' && req.url === '/') { res.writeHead(200); return res.end('Mantulang AI is running'); }
   if (req.method !== 'POST' || req.url !== '/chat') { res.writeHead(404); return res.end(); }
   if (!KEY || !FB || !ORIGIN || o !== ORIGIN) return send(res, 403, { error: 'forbidden' });
+  if (ipLimited(ipOf(req))) return send(res, 429, { error: 'too many requests' });
   const ctl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctl.abort(); });
   try {
+    if (+req.headers['content-length'] > 60000) return send(res, 413, { error: 'too large' });
     let body = ''; for await (const c of req) { body += c; if (body.length > 60000) return send(res, 413, { error: 'too large' }); }
     const token = (req.headers.authorization || '').replace('Bearer ', ''), uid = token && await uidOf(token);
     if (!uid) return send(res, 401, { error: 'not signed in' });
     if (limited(uid)) return send(res, 429, { error: 'too many requests' });
-    const d = JSON.parse(body), stream = d.stream === true;
+    let d; try { d = JSON.parse(body); } catch (_) { return send(res, 400, { error: 'bad json' }); }
+    const stream = d.stream === true;
     const msgs = (d.messages || []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: clean(m.content, 2000) })).filter(m => m.content.trim());
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length) return send(res, 400, { error: 'no message' });

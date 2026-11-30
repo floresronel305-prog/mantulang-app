@@ -339,7 +339,7 @@ function about(el) {
   <p class="muted" style="text-align:center">Built with Firebase, Leaflet and OpenStreetMap.</p>`;
 }
 function applyPrefs() {
-  const r = document.documentElement, c = (localStorage.acc2 || '#0b3d91,#1e6fe0').split(','), vm = localStorage.vm || 'auto';
+  const r = document.documentElement, c = (localStorage.acc2 || '#5b21b6,#7c3aed').split(','), vm = localStorage.vm || 'auto';
   r.style.fontSize = (parseInt(localStorage.fs) || 16) + 'px'; r.style.setProperty('--green', c[0]); r.style.setProperty('--green2', c[1]); r.dataset.view = vm === 'auto' ? (innerWidth <= 760 || (matchMedia('(pointer:coarse)').matches && screen.width <= 820) ? 'phone' : 'desktop') : vm;
   r.style.zoom = ''; const kz = r.dataset.view === 'phone' && matchMedia('(pointer:coarse)').matches && screen.width <= 820 ? innerWidth / screen.width : 1; if (kz > 1.3) r.style.zoom = kz;
   const mv = document.querySelector('meta[name=viewport]'); mv && (mv.content = vm === 'desktop' ? 'width=1100' : 'width=device-width, initial-scale=1');
@@ -435,10 +435,26 @@ async function dash(el) {
 }
 
 function sos(el) {
-  el.innerHTML = '<h2>Emergency</h2><p class="muted">One tap alerts barangay officials with your name, purok and location. Officials see it only while they have the app open, so for life-threatening emergencies also call <b>911</b> or the barangay hotline.</p><button class="sos" id="sos">SOS</button>';
-  $('#sos').onclick = async () => { if (!await ask('Send an emergency alert to barangay officials?')) return; const pos = await new Promise(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r(p.coords), () => r(null), { timeout: 6000 }) : r(null)); await addDoc(collection(db, 'alerts'), { uid: me.uid, name: me.name, purok: me.purok || '', lat: pos ? pos.latitude : null, lng: pos ? pos.longitude : null, createdAt: serverTimestamp() }); toast('Alert sent. Help is being notified.'); };
+  el.innerHTML = '<h2>Emergency</h2><p class="muted">Press and hold the button for 1.5 seconds to alert barangay officials with your name, purok and (if you allow it) your location. Officials see it only while they have the app open, so for life-threatening emergencies also call <b>911</b> or the barangay hotline.</p><button class="sos" id="sos" aria-describedby="sosHint">SOS</button><div id="sosBar" aria-hidden="true"><i></i></div><p class="muted" id="sosHint">Hold to send. Keyboard: hold Space or Enter.</p>';
+  const b = $('#sos'), bar = $('#sosBar i'); let t0 = 0, raf = 0, busy = false;
+  const stop = () => { cancelAnimationFrame(raf); t0 = 0; b.classList.remove('holding'); bar.style.width = '0'; };
+  const send = async () => {
+    stop(); if (busy) return;
+    const last = +localStorage.mt_sos || 0; if (Date.now() - last < 60000) return toast('An alert was just sent. Please wait a minute before sending another.');
+    busy = true;
+    try {
+      const share = await ask('Share your current location with the officials? (Recommended. It is used only for this emergency.)', 'Share location');
+      const pos = share ? await new Promise(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r(p.coords), () => r(null), { timeout: 6000 }) : r(null)) : null;
+      await addDoc(collection(db, 'alerts'), { uid: me.uid, name: me.name, purok: me.purok || '', lat: pos ? pos.latitude : null, lng: pos ? pos.longitude : null, createdAt: serverTimestamp() });
+      localStorage.mt_sos = Date.now(); toast('Alert sent. Help is being notified. Call 911 if in danger.');
+    } finally { busy = false; }
+  };
+  const tick = () => { const p = Math.min(1, (performance.now() - t0) / 1500); bar.style.width = p * 100 + '%'; if (p >= 1) { send(); } else raf = requestAnimationFrame(tick); };
+  const start = e => { if (t0 || busy) return; e.preventDefault(); t0 = performance.now(); b.classList.add('holding'); raf = requestAnimationFrame(tick); };
+  b.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) start(e); }); b.addEventListener('keyup', stop);
+  b.addEventListener('contextmenu', e => e.preventDefault());
 }
-
 function alerts(el) {
   el.innerHTML = '<h2>Emergency alerts</h2><p class="muted">Alerts appear only while this app is open. Keep it open on duty phones and call back every SOS.</p><div id="list"></div>';
   live('alerts', false, rows => $('#list').innerHTML = rows.length ? rows.map(r => `<div class="card"><div class="row"><h3>${esc(r.name)}</h3><span class="badge Rejected">SOS</span></div><p>Purok: ${esc(r.purok) || 'n/a'}</p>${r.lat ? `<p><a href="https://maps.google.com/?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Open location in map</a> <button type="button" class="btn sm" data-near="${r.lat},${r.lng}">📹 Nearby cameras</button></p>` : ''}<div class="muted">${fmt(r.createdAt)}</div></div>`).join('') : '<div class="empty">No alerts.</div>');

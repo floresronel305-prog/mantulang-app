@@ -1,0 +1,22 @@
+/* ===== v6: Purple / Black / Navy / White theme (loaded last; overrides palette variables only) ===== */
+:root{
+ --green:#5b21b6;--green2:#7c3aed;--gold:#c4b5fd;--bg:#f6f4fc;--ink:#140c2b;--mut:#625a80;
+ --card:#ffffff;--line:#e2dcf3;--navy:#0b1030;--navy2:#070a22;--accent:#a78bfa;
+ --ac:#7c3aed;--ac2:#a78bfa;--neon:#7c3aed;--neon2:#c4b5fd;--hair:color-mix(in srgb,#7c3aed 16%,#e6e0f5);
+ --gsh:0 8px 30px rgba(60,20,130,.10),0 1px 2px rgba(60,20,130,.06);--gsh2:0 18px 44px rgba(60,20,130,.18);
+}
+[data-theme=dark]{
+ --bg:#05061a;--ink:#ece9ff;--mut:#9a95c2;--card:#0c1030;--line:#1d2250;--hair:#232860;
+ --glass:rgba(16,18,52,.58);--glass2:rgba(22,24,64,.42);--glass3:rgba(10,12,38,.86);
+ --gbd:rgba(180,160,255,.16);--ac:#8b5cf6;--ac2:#c4b5fd;--vio:#8b5cf6;
+}
+.glass-bg i:nth-child(1){--o:#7c3aed}.glass-bg i:nth-child(2){--o:#4c1d95}.glass-bg i:nth-child(3){--o:#1e1b6e}
+.btn{background:linear-gradient(135deg,#6d28d9,#8b5cf6);color:#fff}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* SOS hold-to-send ring */
+.sos{position:relative;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.sos.holding{transform:scale(.96)}
+#sosHint{margin-top:10px;text-align:center}
+#sosBar{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
+#sosBar i{display:block;height:100%;width:0;background:#ef4444;transition:width .08s linear}
