@@ -71,79 +71,123 @@ $('#accts').onclick = e => {
 $('#swacc').onclick = $('#tsw').onclick = () => { localStorage.mt_sw = '1'; $('#logout').click(); };
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); g && $('#view').contains(g) && go(g.dataset.go); });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-go]')) { e.preventDefault(); go(e.target.dataset.go); } });
-/* ---- Mantulang Assistant: answers come from the app's own service guide (DESC/NAME) ---- */
-const aiHist = [];
+/* ---- Mantulang Assistant: instant local answers + optional streaming AI (see ai-server) ---- */
+const aiHist = []; let aiBusy = false;
 const KW = { requests:'certificate clearance indigency residency business permit sertipiko papel request requests status', complaints:'complaint reklamo blotter away gulo', events:'event activity kaganapan okasyon', lostfound:'lost found nawala nakita wallet cellphone', programs:'program serbisyo benepisyo', jobs:'job trabaho hanapbuhay employment', ordinances:'ordinance resolution batas ordinansa', budget:'budget pondo gastos proyekto transparency pera', evac:'evacuation evacuate bagyo baha typhoon flood center', health:'health vaccine bakuna kalusugan clinic', garbage:'garbage basura waste koleksyon trash', relief:'relief ayuda goods pagkain', reports:'report sira ilaw kalsada drainage streetlight problema', idapps:'barangay id apply', appointments:'appointment schedule mediation konsulta', suggestions:'suggestion mungkahi opinion', registry:'senior pwd solo parent 4ps registry', volunteers:'volunteer boluntaryo tumulong', polls:'poll survey boto vote', households:'household pamilya sambahayan', map:'map mapa location lokasyon', officials:'official kapitan kagawad directory contact numero opisyal', hotlines:'hotline hotlines 911 numero tawag', myid:'digital qr', gobag:'gobag go-bag bag checklist', settings:'settings theme dark kulay font', profile:'profile account pangalan purok mobile', chat:'chat message mensahe', notes:'notification abiso', announcements:'announcement anunsyo balita advisory', residents:'resident residente verify beripika', broadcast:'broadcast announce lahat', backup:'backup download data', alerts:'alert alerts', dash:'dashboard statistics bilang', cctv:'cctv camera kamera surveillance bantay monitor' };
 const LBL = { requests:'Certificates', sos:'Emergency (SOS)', chat:'Chats', notes:'Notifications', announcements:'Announcements', alerts:'Emergency alerts', dash:'Dashboard', more:'All services' };
 const lbl = k => NAME[k] || FORMS[k]?.title || LBL[k] || k;
-const STOP = new Set(['ang', 'mga', 'ako', 'paano', 'how', 'the', 'and', 'for', 'you', 'can', 'mag', 'ano', 'saan', 'may', 'gusto', 'nais', 'pwede', 'pano', 'kung', 'yung', 'ito', 'what', 'where', 'are', 'nang', 'ba', 'po']);
-const AIQ = ['Mag-request ng certificate', 'Mag-file ng reklamo', 'Emergency hotlines', 'Schedule ng basura', 'Evacuation center'];
+const STOP = new Set(['ang', 'mga', 'ako', 'paano', 'how', 'the', 'and', 'for', 'you', 'can', 'mag', 'ano', 'saan', 'may', 'gusto', 'nais', 'pwede', 'pano', 'kung', 'yung', 'ito', 'what', 'where', 'are', 'nang', 'ba', 'po', 'does', 'did', 'with', 'this', 'that', 'need', 'want', 'have']);
+const AIQ = ['How do I request a certificate?', 'File a complaint', 'Emergency hotlines', 'Garbage collection schedule', 'Nearest evacuation center'];
+/* tiny markdown: **bold**, `code`, - bullets, 1. numbers, # headings (everything is escaped first) */
+const md = t => {
+  let h = '', list = null, m; const end = () => { if (list) { h += '</' + list + '>'; list = null; } };
+  for (const l of esc(t).split('\n')) {
+    if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { end(); h += '<ul>'; list = 'ul'; } h += '<li>' + m[1] + '</li>'; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { end(); h += '<ol>'; list = 'ol'; } h += '<li>' + m[1] + '</li>'; }
+    else if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { end(); h += '<p><b>' + m[1] + '</b></p>'; }
+    else { end(); if (l.trim()) h += '<p>' + l + '</p>'; }
+  }
+  end(); return h.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+};
+function aiChips(d, keys) {
+  d.querySelector('.abk')?.remove(); if (!keys || !keys.length) return;
+  const k = document.createElement('div'); k.className = 'abk';
+  k.innerHTML = keys.map(x => `<button type="button" data-k="${esc(x)}">${IC[x] || '•'} ${esc(lbl(x))}</button>`).join(''); d.append(k);
+}
 function aiMsg(t, who, keys) {
   const m = $('#aim'), d = document.createElement('div'); d.className = 'ab ' + who;
-  if (who === 'me') d.textContent = t; else d.innerHTML = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + (keys && keys.length ? '<div class="abk">' + keys.map(k => `<button type="button" data-k="${k}">${IC[k] || '•'} ${esc(lbl(k))}</button>`).join('') + '</div>' : '');
-  m.append(d); m.scrollTop = m.scrollHeight; return d;
+  if (who === 'me') d.textContent = t; else d.innerHTML = md(t);
+  aiChips(d, keys); m.append(d); m.scrollTop = m.scrollHeight; return d;
 }
 const AI_PUB = ['announcements', 'events', 'officials', 'programs', 'jobs', 'ordinances', 'budget', 'evac', 'health', 'garbage', 'relief', 'lostfound', 'polls'], AI_OWN = ['requests', 'complaints', 'reports', 'idapps', 'appointments'];
 const AI_KB = [
-  [/(cctv|camera|kamera)/, 'Sa CCTV makikita ang mga camera ng barangay. Ang mga camera na ginawang Public lamang ang makikita ng residente; ang iba ay para sa mga opisyal. Hindi garantiya na may nakatingin sa camera sa lahat ng oras, kaya sa emergency tumawag sa 911 at gamitin ang SOS.', ['cctv']],
-  [/(install|i-install|home screen|add to home)/, 'Para i-install ang app: pindutin ang "Install app" kung lumabas ito, o sa browser menu (⋮) piliin ang "Add to Home screen". Parang ordinaryong app na ito pagkatapos.', ['settings']],
-  [/(offline|walang internet|walang signal|no internet)/, 'Gumagana nang bahagya ang app kahit offline: makikita ang mga na-save na datos at may lalabas na "Offline" bar sa taas. Kailangan pa rin ng internet para magpadala ng request, reklamo o SOS.', []],
-  [/(notification|push|abiso|bell)/, 'Makikita ang mga abiso sa Notifications (hal. kapag na-approve ang request mo). Wala pang push notification kapag nakasara ang app, kaya buksan ito paminsan-minsan.', ['notes']],
-  [/(dark|madilim|theme|kulay|font|laki ng letra|text size)/, 'Pwede mong palitan ang display mode, theme, laki ng letra at kulay sa Settings. Makikita rin ang "Dark / light" sa menu. Nase-save ang mga ito sa device mo lamang.', ['settings']],
-  [/(share.*location|lokasyon ko|location ko|saan ako|live map)/, 'Sa Live map, pindutin ang "Share my location" para makita ng mga opisyal ang lokasyon mo. Ikaw ang pumipili kung ibabahagi ito, at pwede mong itigil anumang oras.', ['map']],
-  [/(sign out|log out|mag-logout|logout|switch account|ibang account|palit.*account)/, 'Para mag-sign out o magpalit ng account, pindutin ang "Switch account" (⇄ sa taas sa phone, o sa menu sa kaliwa). May listahan ng mga account na ginamit mo na sa device na ito. Awtomatiko ka ring masa-sign out kung matagal na walang gamit.', []],
-  [/(role|resident ba|official ba|sino.*admin|paano.*admin|maging admin)/, 'Resident ang bawat bagong account. Ang mga opisyal (kapitan, kagawad, atbp.) ay may Dashboard at kakayahang mag-verify, mag-publish at mag-broadcast. Ang residente lang ang pwedeng gawing official sa pamamagitan ng ibang opisyal, sa Residents > Make official.', ['residents']],
-  [/(ano.*(kaya|magagawa|alam) mo|what can you|ano ang magagawa)/, 'Kaya kong sagutin ang tungkol sa lahat ng serbisyo sa app: certificate, reklamo, ulat ng problema, basura, evacuation center, hotlines, ID, events, trabaho, ayuda at iba pa. Nababasa ko rin ang kasalukuyang laman nito (announcements, events, direktoryo) at ang status ng sarili mong request at reklamo.', []]
+  [/(cctv|camera|kamera)/, 'The **CCTV** page shows the barangay cameras. Residents can only watch cameras marked **Public**; the rest are for officials. Nobody is guaranteed to be watching a camera at all times, so in an emergency call **911** and use **SOS**.', ['cctv']],
+  [/(install|add to home|home screen)/, 'To install the app, tap **Install app** when it appears, or open your browser menu (⋮) and choose **Add to Home screen**. After that it works like any other app.', ['settings']],
+  [/(offline|no internet|no signal|walang internet|walang signal)/, 'The app works partly offline: saved data stays visible and an **Offline** bar appears at the top. You still need internet to send requests, complaints or SOS alerts.', []],
+  [/(notification|push|abiso|\bbell\b)/, 'Notifications (for example, when your request is approved) appear on the **Notifications** page. There is no push notification when the app is closed yet, so open it from time to time.', ['notes']],
+  [/(dark mode|theme|colou?r|font|text size|kulay|laki ng letra)/, 'You can change the display mode, theme, text size and colors in **Settings**. "Dark / light" is also in the menu. These choices are saved on your device only.', ['settings']],
+  [/(share.*location|my location|live map|lokasyon ko)/, 'On the **Live map**, tap **Share my location** so officials can see where you are. You choose whether to share, and you can stop at any time.', ['map']],
+  [/(sign out|log out|logout|switch account|another account|ibang account)/, 'To sign out or change accounts, tap **Switch account** (⇄ at the top on phones, or in the left menu). Accounts you used on this device are listed there. You are also signed out automatically after a long period of inactivity.', []],
+  [/(\brole\b|am i (a )?resident|become (an )?(admin|official)|maging admin|who is (the )?admin)/, 'Every new account starts as a **Resident**. Officials (captain, councilors, etc.) get the Dashboard and can verify residents, publish notices and broadcast. An existing official can promote a resident under **Residents → Make official**.', ['residents']],
+  [/(what can you|what do you do|can you help|ano.*magagawa)/, 'I can answer questions about every service in this app: certificates, complaints, problem reports, garbage schedule, evacuation centers, hotlines, IDs, events, jobs, relief and more. I can read live content (announcements, events, directory) and the status of your own requests and complaints. With the AI connected, I can also help with general questions, writing and translations.', []]
 ];
 async function aiData(k) {
   const F = FORMS[k] || (k === 'polls' ? { head: r => r.title, text: r => (Array.isArray(r.options) ? r.options.map(o => typeof o === 'string' ? o : (o.t || o.text || o.label || o.name || '')).join(', ') : '') } : null);
   if (!F || !F.head) return '';
   let q; if (AI_PUB.includes(k)) q = collection(db, k); else if (AI_OWN.includes(k)) q = me.role === 'official' ? collection(db, k) : query(collection(db, k), where('uid', '==', me.uid)); else return '';
   const rows = (await getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 5);
-  if (!rows.length) return AI_OWN.includes(k) && me.role !== 'official' ? 'Wala ka pang naipapasok dito.' : 'Wala pang nakalistang item dito.';
-  return rows.map(r => { try { return '• ' + String(F.head(r)) + (r.date ? ' (' + r.date + ')' : '') + (F.text ? ' — ' + String(F.text(r) || '').slice(0, 140) : '') + (r.status ? ' [' + r.status + ']' : ''); } catch (_) { return ''; } }).filter(Boolean).join('\n');
+  if (!rows.length) return AI_OWN.includes(k) && me.role !== 'official' ? 'You have not submitted anything here yet.' : 'Nothing listed here yet.';
+  return rows.map(r => { try { return '- ' + String(F.head(r)) + (r.date ? ' (' + r.date + ')' : '') + (F.text ? ': ' + String(F.text(r) || '').slice(0, 140) : '') + (r.status ? ' [' + r.status + ']' : ''); } catch (_) { return ''; } }).filter(Boolean).join('\n');
+}
+/* every service description, role-aware: sent to the AI so it knows the whole app */
+function aiGuide() {
+  const off = me.role === 'official', hide = ['residents', 'broadcast', 'backup', 'alerts', 'dash'];
+  return 'Pages that are not in the main menu are under "All services".\n' + Object.keys(DESC).filter(k => off || !hide.includes(k)).map(k => { const d = DESC[k], more = (off && d[2]) || d[1] || ''; return `- ${lbl(k)}: ${d[0]}${more ? ' ' + more : ''}`; }).join('\n');
 }
 async function aiLocal(q) {
   const off = me.role === 'official', t = q.toLowerCase(), first = (me.name || '').split(' ')[0];
-  if (/^(hi|hello|hey|kumusta|kamusta|musta|magandang|good (morning|afternoon|evening))\b/.test(t)) return { t: `Kumusta, ${first}! Ako ang Mantulang Assistant. Itanong mo kung paano mag-request ng certificate, mag-report ng problema, o saan makikita ang isang serbisyo.`, k: [] };
-  if (/\b(salamat|thanks|thank you)\b/.test(t)) return { t: 'Walang anuman! May iba ka pa bang gustong itanong?', k: [] };
-  if (/\b(sos|saklolo|sunog|fire|ambulansya|ambulance|holdap|tulungan)\b|emergency/.test(t)) return { t: 'Kung nasa panganib ka, tumawag agad sa 911. Pagkatapos, pindutin ang SOS para maabisuhan ang mga opisyal ng barangay (nakikita lang nila ito kapag bukas ang app nila), at tawagan din ang hotline ng barangay.', k: ['sos', 'hotlines'] };
-  if (/(verify|verified|beripika|bakit.*(hindi|ayaw).*(request|certificate))/.test(t)) return off ? { t: 'Pumunta sa Residents at i-verify ang residente pagkatapos suriin ang valid ID niya.', k: ['residents'] } : { t: me.verified ? 'Verified na ang account mo, kaya pwede kang mag-request ng certificate.' : 'Kailangang verified ang account para makapag-request ng certificate. Ang barangay official ang nagve-verify pagkatapos suriin ang valid ID mo, kaya makipag-ugnayan sa barangay hall kung hindi pa verified ang account mo.', k: ['profile', 'officials'] };
-  if (/(password|nakalimutan|forgot)/.test(t)) return { t: 'Sa login screen, pindutin ang "Forgot password?" at ilagay ang email mo para makakuha ng reset link. Kung username lang ang gamit mo, pumunta sa barangay hall para sa tulong.', k: [] };
-  if (/(sino.*gumawa|who made|developer|gumawa nito)/.test(t)) return { t: 'Binuo ang app na ito ni Ronel Sigaya Flores, BSIT, PHINMA University of Iloilo.', k: ['about'] };
-  if (/(privacy|datos|data ko|ligtas ba)/.test(t)) return { t: 'Ginagamit lamang ang datos mo sa mga serbisyo ng barangay (RA 10173). Nakikita ito ng ikaw at ng mga awtorisadong opisyal lamang, at hindi ibinebenta o ibinabahagi. Para tingnan, ituwid o burahin ang datos mo, lumapit sa barangay hall.', k: ['profile'] };
+  if (/^(hi|hello|hey|kumusta|kamusta|musta|magandang|good (morning|afternoon|evening))\b/.test(t)) return { t: `Hi ${first}! I'm the **Mantulang Assistant**. Ask me how to request a certificate, report a problem, or where to find any service.`, k: [] };
+  if (/\b(salamat|thanks|thank you)\b/.test(t)) return { t: "You're welcome! Is there anything else I can help with?", k: [] };
+  if (/\b(sos|saklolo|sunog|fire|ambulansya|ambulance|holdap|tulungan)\b|emergency/.test(t)) return { t: 'If you are in danger, call **911** right away. Then tap **SOS** to alert barangay officials (they see it only while their app is open) and call the barangay hotline.', k: ['sos', 'hotlines'] };
+  if (/(verify|verified|beripika|bakit.*(hindi|ayaw).*(request|certificate)|why can.?t i request)/.test(t)) return off ? { t: 'Open **Residents** and verify the resident after checking their valid ID.', k: ['residents'] } : { t: me.verified ? 'Your account is verified, so you can request certificates.' : 'Your account must be verified before you can request certificates. A barangay official verifies it after checking your valid ID, so please visit the barangay hall.', k: ['profile', 'officials'] };
+  if (/(password|nakalimutan|forgot)/.test(t)) return { t: 'On the login screen tap **Forgot password?** and enter your email to get a reset link. If you only use a username, please visit the barangay hall for help.', k: [] };
+  if (/(sino.*gumawa|who made|who (built|created|developed)|developer|gumawa nito)/.test(t)) return { t: 'This app was built by **Ronel Sigaya Flores**, BSIT, PHINMA University of Iloilo.', k: ['about'] };
+  if (/(privacy|datos|my data|data ko|ligtas ba|is it safe)/.test(t)) return { t: 'Your data is used only for barangay services (RA 10173). Only you and authorized officials can see it, and it is not sold or shared. To view, correct or delete your data, visit the barangay hall.', k: ['profile'] };
   for (const [re, txt, kk] of AI_KB) if (re.test(t)) return { t: txt, k: kk };
-  if (!off && /(verified ba|status ng account|account ko|profile ko|purok ko)/.test(t)) return { t: `Account mo: ${me.name}${me.purok ? ', ' + me.purok : ''}. ${me.verified ? 'Verified ka na, kaya pwede kang mag-request ng certificate.' : 'Hindi ka pa verified. Makipag-ugnayan sa barangay hall para ma-verify.'}`, k: ['profile', 'myid'] };
-  if (off && /(ilan|how many|bilang|total|count|statistics)/.test(t)) { try { const [u, r, c, a] = await Promise.all(['users', 'requests', 'complaints', 'alerts'].map(x => getDocs(collection(db, x)))); const pr = r.docs.filter(d => d.data().status === 'Pending').length, oc = c.docs.filter(d => d.data().status !== 'Resolved').length; return { t: `Residente: ${u.docs.filter(d => d.data().role === 'resident').length}\nRequests: ${r.size} (Pending: ${pr})\nReklamo: ${c.size} (Bukas: ${oc})\nEmergency alerts: ${a.size}`, k: ['dash'] }; } catch (_) { } }
+  if (!off && /(verified ba|status ng account|my account|account ko|my profile|profile ko|purok ko|am i verified)/.test(t)) return { t: `Your account: **${me.name}**${me.purok ? ', ' + me.purok : ''}. ${me.verified ? 'You are verified, so you can request certificates.' : 'You are not verified yet. Please contact the barangay hall.'}`, k: ['profile', 'myid'] };
+  if (off && /(ilan|how many|bilang|total|count|statistics)/.test(t)) { try { const [u, r, c, a] = await Promise.all(['users', 'requests', 'complaints', 'alerts'].map(x => getDocs(collection(db, x)))); const pr = r.docs.filter(d => d.data().status === 'Pending').length, oc = c.docs.filter(d => d.data().status !== 'Resolved').length; return { t: `- Residents: ${u.docs.filter(d => d.data().role === 'resident').length}\n- Requests: ${r.size} (Pending: ${pr})\n- Complaints: ${c.size} (Open: ${oc})\n- Emergency alerts: ${a.size}`, k: ['dash'] }; } catch (_) { } }
   const W = t.replace(/[^a-z0-9ñ\- ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
   const keys = Object.keys(KW).filter(k => off || !['residents', 'broadcast', 'backup', 'alerts', 'dash'].includes(k));
   const sc = keys.map(k => { const kw = KW[k].split(' '), d = (DESC[k]?.[0] || '').toLowerCase(); let s = 0; W.forEach(w => { if (kw.some(x => x === w || (w.length > 3 && (x.startsWith(w) || w.startsWith(x))))) s += 3; else if (d.includes(w)) s += 1; }); return [k, s]; }).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  if (!sc.length) return { t: 'Hindi ko pa sigurado ang sagot diyan. Subukang hanapin sa All services, o makipag-ugnayan sa barangay hall. Pwede mo ring itanong ang tungkol sa certificate, reklamo, basura, evacuation center o hotlines.', k: ['more', 'officials'], f: 1 };
-  const k = sc[0][0], d = DESC[k];
-  let live = ''; try { live = await aiData(k); } catch (_) { }
-  return { t: (d ? `${lbl(k)}: ${d[0]}\n${(off && d[2]) || d[1] || ''}` : `Makikita mo ito sa ${lbl(k)}.`) + (live ? '\n\nKasalukuyan:\n' + live : ''), k: sc.map(x => x[0]) };
+  if (!sc.length) return { t: "I'm not sure about that yet. Try searching **All services**, or ask the barangay hall. You can also ask me about certificates, complaints, garbage collection, evacuation centers or hotlines.", k: ['more', 'officials'], f: 1 };
+  const top = sc.map(x => x[0]), k = top[0], d = DESC[k];
+  const lives = await Promise.all(top.map(x => aiData(x).then(v => v ? `[${lbl(x)}]\n${v}` : '', () => '')));
+  const t0 = (d ? `**${lbl(k)}**: ${d[0]}\n${(off && d[2]) || d[1] || ''}` : `You can find this under **${lbl(k)}**.`) + (lives[0] ? '\n\n**Right now:**\n' + lives[0].replace(/^\[.*\]\n/, '') : '');
+  return { t: t0, k: top, ctx: t0 + '\n\n' + lives.filter(Boolean).join('\n\n') };
+}
+/* streams the answer from ai-server (SSE). Returns true if something was shown, false to fall back to the local answer. */
+async function aiStream(q, r, ty) {
+  const c = new AbortController(), tm = setTimeout(() => c.abort(), 90000); let node = null, got = '', raf = 0;
+  const paint = () => { raf = 0; if (!node) return; node.innerHTML = md(got); const m = $('#aim'); m.scrollTop = m.scrollHeight; };
+  const finish = () => { cancelAnimationFrame(raf); if (!node) return false; if (!got.trim()) { node.remove(); node = null; return false; } paint(); node.classList.remove('live'); aiChips(node, r.f ? [] : r.k); aiHist.push({ role: 'user', content: q }, { role: 'assistant', content: got }); aiHist.splice(0, Math.max(0, aiHist.length - 12)); return true; };
+  try {
+    const tk = await auth.currentUser.getIdToken();
+    const x = await fetch(AI_URL.replace(/\/$/, '') + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: [...aiHist, { role: 'user', content: q }], context: (r.ctx || r.t || '').slice(0, 4000), guide: aiGuide().slice(0, 9000), name: me.name, role: me.role, verified: !!me.verified, purok: me.purok || '', stream: true }), signal: c.signal });
+    if (x.status === 429) { ty.remove(); aiMsg('You have asked a lot of questions in a short time. Please try again in a few minutes.', 'bot'); return true; }
+    if (!x.ok) return false;
+    if (!(x.headers.get('content-type') || '').includes('text/event-stream')) { const j = await x.json().catch(() => ({})); if (!j.reply) return false; ty.remove(); got = String(j.reply).slice(0, 4000); node = aiMsg('', 'bot'); return finish(); }
+    ty.remove(); node = aiMsg('', 'bot'); node.classList.add('live');
+    const rd = x.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ln = buf.slice(0, i).split('\n').find(l => l.startsWith('data:')); buf = buf.slice(i + 2); if (!ln) continue;
+        let j; try { j = JSON.parse(ln.slice(5)); } catch (_) { continue; }
+        if (j.t) { got += j.t; raf || (raf = requestAnimationFrame(paint)); }
+      }
+    }
+    return finish();
+  } catch (_) { return finish(); }
+  finally { clearTimeout(tm); }
 }
 async function aiAsk(q) {
-  q = q.trim(); if (!q) return; aiMsg(q, 'me'); $('#aiq').value = '';
+  q = q.trim(); if (!q || aiBusy) return; aiBusy = true;
+  aiMsg(q, 'me'); $('#aiq').value = ''; $('#aic').hidden = true;
   const ty = document.createElement('div'); ty.className = 'ab bot typ'; ty.innerHTML = '<i></i><i></i><i></i>'; $('#aim').append(ty); $('#aim').scrollTop = 9e9;
-  let r; try { r = await aiLocal(q); } catch (_) { r = { t: 'Pasensya na, may problema sa pagkuha ng sagot. Subukan ulit o buksan ang All services.', k: ['more'] }; }
-  if (AI_URL) {
-    try {
-      const c = new AbortController(), tm = setTimeout(() => c.abort(), 60000), tk = await auth.currentUser.getIdToken();
-      const x = await fetch(AI_URL.replace(/\/$/, '') + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: [...aiHist, { role: 'user', content: q }], context: r.t, name: me.name, role: me.role }), signal: c.signal });
-      clearTimeout(tm); const j = await x.json().catch(() => ({}));
-      if (x.ok && j.reply) { aiHist.push({ role: 'user', content: q }, { role: 'assistant', content: j.reply }); aiHist.splice(0, Math.max(0, aiHist.length - 10)); r = { t: String(j.reply).slice(0, 2500), k: r.f ? [] : r.k }; }
-      else if (x.status === 429) r = { t: 'Marami nang tanong sa maikling panahon. Subukan ulit pagkalipas ng ilang minuto.', k: [] };
-    } catch (_) { }
-  } else await new Promise(s => setTimeout(s, 450));
-  ty.remove(); aiMsg(r.t, 'bot', r.k);
+  try {
+    let r; try { r = await aiLocal(q); } catch (_) { r = { t: 'Sorry, I had trouble finding that. Please try again or open **All services**.', k: ['more'], f: 1 }; }
+    const shown = AI_URL ? await aiStream(q, r, ty) : false;
+    if (!shown) { if (!AI_URL) await new Promise(s => setTimeout(s, 450)); ty.remove(); aiMsg(r.t, 'bot', r.k); }
+  } finally { aiBusy = false; }
 }
 function aiOpen(o) {
   $('#aip').hidden = !o; $('#aib').hidden = !!o || !me;
-  if (o) { if (!$('#aim').children.length) { aiMsg(`Kumusta, ${me.name.split(' ')[0]}! Ako ang Mantulang Assistant. Ano ang maitutulong ko?`, 'bot'); $('#aic').innerHTML = AIQ.map(x => `<button type="button" data-q="${x}">${x}</button>`).join(''); } if (innerWidth > 760) $('#aiq').focus(); }
+  if (o) { if (!$('#aim').children.length) { aiMsg(`Hi ${me.name.split(' ')[0]}! I'm the **Mantulang Assistant**. Ask me about barangay services, how to do something in the app, or anything else.`, 'bot'); $('#aic').hidden = false; $('#aic').innerHTML = AIQ.map(x => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join(''); } if (innerWidth > 760) $('#aiq').focus(); }
 }
-function aiReset() { aiHist.length = 0; $('#aib').hidden = true; $('#aip').hidden = true; $('#aim').innerHTML = ''; }
+function aiReset() { aiHist.length = 0; aiBusy = false; $('#aib').hidden = true; $('#aip').hidden = true; $('#aim').innerHTML = ''; }
 $('#aib').onclick = () => aiOpen(1); $('#aix').onclick = () => aiOpen(0);
+$('#aiclr').onclick = () => { if (aiBusy) return; aiHist.length = 0; $('#aim').innerHTML = ''; aiOpen(1); };
 $('#aif').onsubmit = e => { e.preventDefault(); aiAsk($('#aiq').value); };
 $('#aic').onclick = e => { const b = e.target.closest('[data-q]'); b && aiAsk(b.dataset.q); };
 $('#aim').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { go(b.dataset.k); (innerWidth <= 760 || document.documentElement.dataset.view === 'phone') && aiOpen(0); } };
@@ -286,10 +330,10 @@ function settings(el) {
   draw();
 }
 function about(el) {
-  el.innerHTML = `<div class="hero"><small>About this app</small><h1>Barangay Mantulang</h1><p>Version 5.0 · Command Center edition · Passi City, Iloilo</p></div>
+  el.innerHTML = `<div class="hero"><small>About this app</small><h1>Barangay Mantulang</h1><p>Version 6.0 · Glass edition · Passi City, Iloilo</p></div>
   <div class="card"><h3>What is this app?</h3><p>A community app that brings barangay services to residents' phones: announcements, certificate requests, complaints, emergency alerts, a live map, chat and more. Officials manage everything from one dashboard.</p></div>
   <div class="card"><h3>Key features</h3><p>Certificates and Barangay ID · Complaints and blotter · SOS alerts · Live map and CCTV · Chats and polls · Programs, jobs, ordinances and budget transparency · Digital ID · Installable and offline-ready.</p></div>
-  <div class="card"><h3>Privacy Notice (RA 10173)</h3><p>Barangay Mantulang collects your name, purok and contact details, and, only if you submit them, household, senior/PWD records, requests and live location. These are used only for barangay services and are visible only to you and authorized officials. Data is not sold or shared outside the barangay unless required by law. You may ask to view, correct or delete your data at the barangay hall. <i>Ang iyong datos ay gagamitin lamang sa serbisyo ng barangay.</i></p></div>
+  <div class="card"><h3>Privacy Notice (RA 10173)</h3><p>Barangay Mantulang collects your name, purok and contact details, and, only if you submit them, household, senior/PWD records, requests and live location. These are used only for barangay services and are visible only to you and authorized officials. Data is not sold or shared outside the barangay unless required by law. You may ask to view, correct or delete your data at the barangay hall.</p></div>
   <div class="card dev"><span class="av">RF</span><div><small>DEVELOPER</small><h3>Ronel Sigaya Flores</h3><p>First Year College · BSIT<br>PHINMA University of Iloilo</p></div></div>
   <p class="muted" style="text-align:center">Built with Firebase, Leaflet and OpenStreetMap.</p>`;
 }
@@ -538,7 +582,7 @@ function wxAdvice(d) {
   try {
     const c = d.current, g = Math.max(0, ...(d.daily?.wind_gusts_10m_max || [])), p = Math.max(0, ...(d.daily?.precipitation_probability_max || [])), storm = c.weather_code >= 95 || g >= 60;
     if (!(storm || p >= 85) || !$('#wxa')) return;
-    $('#wxa').innerHTML = `<div class="adv"><span><b>⚠️ Weather advisory:</b> ${storm ? `Posibleng malakas na hangin o thunderstorm (hanggang ${Math.round(g)} km/h).` : `Mataas ang tsansa ng ulan (${p}%).`} Maghanda at alamin ang evacuation center. Para sa opisyal na babala, sundin ang PAGASA at ang barangay.</span><button class="btn sm gold" data-go="evac">Evacuation centers</button></div>`;
+    $('#wxa').innerHTML = `<div class="adv"><span><b>⚠️ Weather advisory:</b> ${storm ? `Possible strong winds or thunderstorms (gusts up to ${Math.round(g)} km/h).` : `High chance of rain (${p}%).`} Stay prepared and know your evacuation center. For official warnings, follow PAGASA and the barangay.</span><button class="btn sm gold" data-go="evac">Evacuation centers</button></div>`;
   } catch (_) { }
 }
 function hotlines(el) {

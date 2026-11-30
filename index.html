@@ -13,8 +13,10 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="futuristic.css">
 <link rel="stylesheet" href="cctv.css">
+<link rel="stylesheet" href="glass.css">
 </head>
 <body>
+<div class="glass-bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute"><symbol id="lgu" viewBox="0 0 120 120"><circle cx="60" cy="60" r="58" fill="#fff"/><circle cx="60" cy="60" r="52" fill="#0b3d91"/><circle cx="60" cy="60" r="47" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 4"/><path d="M60 20l26 9v23c0 17-11 28-26 35-15-7-26-18-26-35V29z" fill="#fff"/><path d="M60 28l19 6.500v17c0 12.500-8 21-19 26.500-11-5.500-19-14-19-26.500v-17z" fill="#1e6fe0"/><path d="M60 36l3.500 7.500 8 1-6 5.500 1.700 8L60 54l-7.200 3.500 1.700-8-6-5.500 8-1z" fill="#fff"/><text x="60" y="73" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="Arial,sans-serif">LGU</text><text x="60" y="104" text-anchor="middle" font-size="9.500" font-weight="800" fill="#fff" font-family="Arial,sans-serif" letter-spacing=".5">PASSI CITY</text></symbol></svg>
 <a href="#view" class="skip" onclick="event.preventDefault();document.getElementById('view').focus()">Skip to content</a><noscript><p style="padding:20px">Please enable JavaScript to use this app.</p></noscript><div id="splash"><div class="sp-aurora"></div><div class="sp-parts" id="spp"></div><div class="sp-wrap"><div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring r2"></i><i class="sp-ring r3"></i><span class="lgu"><svg viewBox="0 0 120 120"><use href="#lgu"/></svg><img src="lgu-logo.png" alt="" onload="this.parentNode.classList.add('real')"></span></div><div class="sp-k">BARANGAY</div><h1 class="sp-name" id="spn"></h1><div class="sp-s">LGU Passi City · Iloilo</div><div class="sp-bar"><i></i></div><div class="sp-st"><span id="spp2">0%</span><span id="sps">BOOTING SYSTEM</span></div><small class="sp-skip">Tap to skip</small></div></div>
@@ -29,12 +31,12 @@ setTimeout(out,3600);s.addEventListener('click',out)})()</script>
   <div class="auth-art"><span class="lgu big"><svg viewBox="0 0 120 120"><use href="#lgu"/></svg><img src="lgu-logo.png" alt="" onload="this.parentNode.classList.add('real')"></span><h1>Barangay<br>Mantulang</h1><p>Passi City, Iloilo<br>Public service, closer to you.</p>
   <div class="hud"><span class="pill"><i></i>SYSTEM ONLINE</span><span class="pill" id="clk">--:--</span><span class="pill">SECURE · RA 10173</span></div>
   <ul class="feat">
-   <li><em>01</em><b>SOS Emergency</b><small>Agarang alerto sa mga opisyal ng barangay.</small></li>
-   <li><em>02</em><b>Certificates</b><small>Mag-request ng clearance at certificate online.</small></li>
-   <li><em>03</em><b>Complaints</b><small>Mag-report at subaybayan ang status.</small></li>
-   <li><em>04</em><b>Live Map &amp; CCTV</b><small>Mapa at mga camera ng barangay.</small></li>
-   <li><em>05</em><b>Resident ID</b><small>Digital ID na may QR code.</small></li>
-   <li><em>06</em><b>Chat &amp; Polls</b><small>Kausapin ang barangay, bumoto sa mga usapin.</small></li>
+   <li><em>01</em><b>SOS Emergency</b><small>Instant alerts to barangay officials.</small></li>
+   <li><em>02</em><b>Certificates</b><small>Request clearances and certificates online.</small></li>
+   <li><em>03</em><b>Complaints</b><small>Report issues and track their status.</small></li>
+   <li><em>04</em><b>Live Map &amp; CCTV</b><small>Barangay map and public cameras.</small></li>
+   <li><em>05</em><b>Resident ID</b><small>Digital ID with a QR code.</small></li>
+   <li><em>06</em><b>Chat &amp; Polls</b><small>Talk to the barangay and vote on local matters.</small></li>
   </ul>
   <div class="trust">OFFLINE-READY · INSTALLABLE PWA · LGU PASSI CITY</div>
   <script>(function(){var c=document.getElementById('clk');function t(){c.textContent=new Date().toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit',hour12:false})+' PHT'}t();setInterval(t,30000)})()</script></div>
@@ -53,7 +55,7 @@ setTimeout(out,3600);s.addEventListener('click',out)})()</script>
       <div class="meter"><i id="mt"></i></div><small class="muted" id="mtx">Use 8+ characters with letters and numbers</small>
       <label class="fld" style="margin-top:12px"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input name="password2" type="password" placeholder="Confirm password" autocomplete="new-password"></label>
       <label class="chk"><input type="checkbox" name="consent"> I agree to the Privacy Notice</label>
-      <details class="muted"><summary>Read Privacy Notice</summary><p>We collect your name, purok and contact details, and only what you submit (requests, household, location). Used only for barangay services (RA 10173); visible only to you and authorized officials; not sold or shared. Ask the barangay hall to view, correct or delete your data. <i>Gagamitin lamang sa serbisyo ng barangay.</i></p></details>
+      <details class="muted"><summary>Read Privacy Notice</summary><p>We collect your name, purok and contact details, and only what you submit (requests, household, location). Used only for barangay services (RA 10173); visible only to you and authorized officials; not sold or shared. Ask the barangay hall to view, correct or delete your data.</p></details>
     </div>
     <button class="btn" id="authBtn">Log in</button>
     <button type="button" class="btn gold install" hidden>Install app</button>
@@ -76,7 +78,7 @@ setTimeout(out,3600);s.addEventListener('click',out)})()</script>
 <div id="off" class="offbar" hidden>📡 Offline: showing saved data</div>
 <div id="toast" class="toast"></div>
 <button id="aib" class="aib" hidden aria-label="Open assistant"><span>✦</span> Assistant</button>
-<section id="aip" class="aip" hidden role="dialog" aria-label="Mantulang Assistant"><header><div class="aih"><i class="aid"></i><div><b>Mantulang Assistant</b><small>MGA SAGOT MULA SA APP</small></div></div><button id="aix" type="button" aria-label="Close assistant">×</button></header><div id="aim" class="aim" aria-live="polite"></div><div id="aic" class="aic"></div><form id="aif" autocomplete="off"><input id="aiq" placeholder="Magtanong dito…" maxlength="200"><button class="btn sm">Send</button></form><p class="ainote">Gabay lamang ito. Para sa opisyal na usapin, lumapit sa barangay hall. Emergency: 911.</p></section>
+<section id="aip" class="aip" hidden role="dialog" aria-label="Mantulang Assistant"><header><div class="aih"><i class="aid"></i><div><b>Mantulang Assistant</b><small>AI ASSISTANT · ONLINE</small></div></div><div class="aia"><button id="aiclr" type="button" aria-label="New chat" title="New chat">↺</button><button id="aix" type="button" aria-label="Close assistant">×</button></div></header><div id="aim" class="aim" aria-live="polite"></div><div id="aic" class="aic"></div><form id="aif" autocomplete="off"><input id="aiq" placeholder="Ask me anything…" maxlength="500"><button class="btn sm">Send</button></form><p class="ainote">AI can make mistakes. For official matters, visit the barangay hall. Emergency: 911.</p></section>
 <script type="module" src="app.js"></script>
 </body>
 </html>
